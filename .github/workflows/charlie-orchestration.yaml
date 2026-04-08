@@ -1,0 +1,62 @@
+name: Charlie Orchestration (IONOS)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find Project Root
+        id: find-root
+        run: |
+          # Search for package.json, preferring the /delta folder if it exists
+          if [ -f "delta/package.json" ]; then
+            echo "root=delta" >> $GITHUB_OUTPUT
+          elif [ -f "beta/package.json" ]; then
+            echo "root=beta" >> $GITHUB_OUTPUT
+          elif [ -f "package.json" ]; then
+            echo "root=." >> $GITHUB_OUTPUT
+          else
+            PACKAGE_PATH=$(find . -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+            if [ -z "$PACKAGE_PATH" ]; then
+              echo "::error::package.json not found!"
+              exit 1
+            fi
+            echo "root=$(dirname "$PACKAGE_PATH")" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: '${{ steps.find-root.outputs.root }}/package-lock.json'
+
+      - name: Install Dependencies
+        working-directory: ${{ steps.find-root.outputs.root }}
+        run: npm install
+
+      - name: Build Project
+        working-directory: ${{ steps.find-root.outputs.root }}
+        run: npm run build
+
+      - name: Upload Artifact
+        uses: ionos-deploy-now/artifact-action@v1
+        with:
+          allow-empty: false
+          source-directory: ${{ steps.find-root.outputs.root }}/dist

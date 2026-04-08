@@ -1,0 +1,53 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - '**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find Project Root and Debug
+        id: find-root
+        run: |
+          echo "--- REPOSITORY STRUCTURE ---"
+          ls -R
+          echo "---------------------------"
+          
+          # Find the first package.json not in node_modules
+          PACKAGE_PATH=$(find . -name "package.json" -not -path "*/node_modules/*" | head -n 1)
+          
+          if [ -z "$PACKAGE_PATH" ]; then
+            echo "::error::CRITICAL: package.json not found anywhere in the repository!"
+            exit 1
+          fi
+          
+          ROOT_DIR=$(dirname "$PACKAGE_PATH")
+          echo "Project root found at: $ROOT_DIR"
+          echo "root=$ROOT_DIR" >> $GITHUB_OUTPUT
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: '${{ steps.find-root.outputs.root }}/package-lock.json'
+
+      - name: Install Dependencies
+        working-directory: ${{ steps.find-root.outputs.root }}
+        run: npm install
+
+      - name: Build Project
+        working-directory: ${{ steps.find-root.outputs.root }}
+        run: npm run build
